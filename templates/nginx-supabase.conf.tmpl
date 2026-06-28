@@ -1,0 +1,38 @@
+# Product Wizard — public TLS entrypoint for the local Supabase stack.
+# Installed to /etc/nginx/conf.d/supabase.conf by scripts/setup.sh.
+#
+# The browser bundle points NEXT_PUBLIC_SUPABASE_URL at https://supabase.{{BASE_DOMAIN}},
+# so remote browsers reach the Supabase Kong gateway (127.0.0.1:54321) over TLS
+# instead of the unreachable loopback address baked at build time.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name supabase.{{BASE_DOMAIN}};
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name supabase.{{BASE_DOMAIN}};
+
+    ssl_certificate     /etc/letsencrypt/live/{{BASE_DOMAIN}}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{BASE_DOMAIN}}/privkey.pem;
+
+    # Storage uploads / large payloads.
+    client_max_body_size 50m;
+
+    location / {
+        proxy_pass http://127.0.0.1:54321;
+        proxy_http_version 1.1;
+        # Realtime websockets.
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_cache_bypass $http_upgrade;
+    }
+}
